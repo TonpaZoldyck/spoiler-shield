@@ -92,29 +92,56 @@ def goodreads_examples(
             previous = sentence
 
 
-def imdb_examples(path: str | Path, titles: dict[str, str] | None = None) -> Iterator[Example]:
-    """Examples from ``IMDB_reviews.json``: labelled 0 or left unlabelled.
+def imdb_review_id(review: dict[str, Any], line_no: int) -> str:
+    """Stable review id: movie, user and line number in ``IMDB_reviews.json``."""
+    movie_id = normalise_imdb_id(str(review["movie_id"]))
+    return f"{movie_id}:{review.get('user_id', 'anon')}:{line_no}"
 
-    Titles default to the committed Wikidata lookup in ``imdb_titles.json``.
+
+def imdb_review_sentences(review_text: str) -> list[tuple[int, str, str]]:
+    """(index, sentence, previous sentence) for each usable sentence of a review.
+
+    Shared by the converter and the LLM labeller so example ids always agree.
+    """
+    out: list[tuple[int, str, str]] = []
+    previous = ""
+    for i, raw in enumerate(split_sentences(review_text)):
+        sentence = clean_sentence(raw)
+        if not is_usable(sentence):
+            continue
+        out.append((i, sentence, previous))
+        previous = sentence
+    return out
+
+
+def imdb_examples(
+    path: str | Path,
+    titles: dict[str, str] | None = None,
+    llm_labels: dict[str, int] | None = None,
+) -> Iterator[Example]:
+    """Examples from ``IMDB_reviews.json``.
+
+    Sentences from unflagged reviews are labelled 0. Sentences from flagged
+    reviews take their label from ``llm_labels`` (example id to 0 or 1) when
+    present, and stay unlabelled otherwise. Titles default to the committed
+    Wikidata lookup in ``imdb_titles.json``.
     """
     titles = load_imdb_titles() if titles is None else titles
+    llm_labels = llm_labels or {}
     for n, review in enumerate(_json_lines(path)):
         movie_id = normalise_imdb_id(str(review["movie_id"]))
-        review_id = f"{movie_id}:{review.get('user_id', 'anon')}:{n}"
+        review_id = imdb_review_id(review, n)
         flagged = bool(review["is_spoiler"])
-        previous = ""
-        for i, raw in enumerate(split_sentences(review["review_text"])):
-            sentence = clean_sentence(raw)
-            if not is_usable(sentence):
-                continue
+        for i, sentence, previous in imdb_review_sentences(review["review_text"]):
+            example_id = f"imdb:{review_id}:{i}"
+            label = llm_labels.get(example_id) if flagged else 0
             yield Example(
-                example_id=f"imdb:{review_id}:{i}",
+                example_id=example_id,
                 source="imdb",
                 title_id=f"imdb:{movie_id}",
                 title=titles.get(movie_id, ""),
                 sentence=sentence,
                 context=previous,
-                label=None if flagged else 0,
+                label=label,  # type: ignore[arg-type]
                 review_id=review_id,
             )
-            previous = sentence

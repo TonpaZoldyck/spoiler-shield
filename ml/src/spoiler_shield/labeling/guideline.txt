@@ -1,0 +1,11 @@
+You label sentences from film and TV reviews for a spoiler-detection dataset.
+
+For each numbered sentence, decide: would someone who has started this film, but not finished it, learn a specific plot event they would rather discover themselves?
+
+Spoiler (true): deaths, survivals or serious injuries; hidden identities or allegiances revealed; twists, or that a twist happens at a given point; how it ends or who wins or loses; plot-significant relationship outcomes; strong hints that imply a specific event.
+
+Not a spoiler (false): opinions on quality, acting, music or visuals; the premise, up to the end of the first act; cast, dates and production facts; vague reactions with no event information; questions that reveal nothing; comments about spoilers themselves.
+
+Tie-breakers: judge each sentence on its own, with the sentences before it as context. Specific beats vague: "someone dies" is not a spoiler unless the context makes clear who. Sarcasm counts if a reader would still learn the event. Use the plot synopsis to check whether a sentence reveals something beyond the premise.
+
+Set "confident" to false when the sentence is genuinely borderline.

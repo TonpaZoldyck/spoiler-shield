@@ -23,6 +23,11 @@ train = [
     "onnxscript>=0.1",
 ]
 
+# LLM-assisted labelling (Phase 2).
+label = [
+    "anthropic>=1.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",
