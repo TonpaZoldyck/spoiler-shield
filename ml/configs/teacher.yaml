@@ -1,0 +1,10 @@
+# Full teacher run. Needs a GPU.
+model_name: answerdotai/ModernBERT-base
+max_length: 128
+batch_size: 32
+epochs: 2
+learning_rate: 3.0e-5
+weight_decay: 0.01
+warmup_ratio: 0.06
+target_recall: 0.9
+seed: 0

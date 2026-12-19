@@ -73,6 +73,12 @@ def _build_parser() -> argparse.ArgumentParser:
     lc.add_argument("--jobs", type=Path, default=Path("../data/labels/jobs.jsonl"))
     lc.add_argument("--out", type=Path, default=Path("../data/labels/imdb-llm-labels.jsonl"))
 
+    tt = sub.add_parser("train-teacher", help="Fine-tune the teacher and report on validation.")
+    tt.add_argument("--config", type=Path, required=True)
+    tt.add_argument("--data", type=Path, default=Path("../data/processed/examples.jsonl"))
+    tt.add_argument("--out", type=Path, default=Path("artifacts/teacher"))
+    tt.add_argument("--report", type=Path, default=Path("../docs/results/phase2-teacher.md"))
+
     base = sub.add_parser("baselines", help="Fit the baselines and write an evaluation report.")
     base.add_argument("--data", type=Path, default=Path("../data/processed/examples.jsonl"))
     base.add_argument("--out", type=Path, default=Path("../docs/results/phase1-baselines.md"))
@@ -150,6 +156,35 @@ def _baselines(args: argparse.Namespace) -> int:
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(md)
+    print(md)
+    return 0
+
+
+def _train_teacher(args: argparse.Namespace) -> int:
+    from spoiler_shield.data.schema import Example, read_jsonl
+    from spoiler_shield.data.splits import Split, assign_splits, subsample
+    from spoiler_shield.eval.report import render_markdown, run_ladder
+    from spoiler_shield.models.teacher import Teacher, TeacherConfig
+
+    cfg = TeacherConfig.from_yaml(args.config)
+    splits: dict[Split, list[Example]] = assign_splits(read_jsonl(args.data))
+    if cfg.max_train_examples:
+        splits["train"] = subsample(splits["train"], cfg.max_train_examples)
+    if cfg.max_eval_examples:
+        splits["val"] = subsample(splits["val"], cfg.max_eval_examples)
+    teacher = Teacher(cfg)
+    reports = run_ladder([teacher], splits, target_recall=cfg.target_recall)
+    teacher.save(args.out, extra={"validation": reports[0].overall.as_dict()})
+    md = render_markdown(
+        reports,
+        title=f"Phase 2 teacher ({args.config.stem})",
+        notes=[
+            f"Model {cfg.model_name}, config {args.config}.",
+            f"Data: {args.data} (train {len(splits['train'])}, val {len(splits['val'])}).",
+        ],
+    )
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(md)
     print(md)
     return 0
 
@@ -239,6 +274,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command in ("label-plan", "label-submit", "label-collect"):
         return _label(args)
+    if args.command == "train-teacher":
+        return _train_teacher(args)
     if args.command == "baselines":
         return _baselines(args)
     return 1  # pragma: no cover - argparse enforces a known command
