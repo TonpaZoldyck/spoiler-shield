@@ -22,8 +22,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: ml/uv.lock
-      - name: Install (with training extras, needed for typechecking and export tests)
-        run: uv sync --locked --extra train
+      - name: Install (training and labelling extras, needed for typechecking and tests)
+        run: uv sync --locked --extra train --extra label
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
       - name: Typecheck

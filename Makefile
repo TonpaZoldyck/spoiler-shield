@@ -10,7 +10,7 @@ help:  ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
 
 setup:  ## Install Python (with training extras) and extension dependencies
-	$(ML) uv sync --extra train
+	$(ML) uv sync --extra train --extra label
 	$(EXT) pnpm install
 
 check: check-ml check-ext  ## Lint, typecheck and unit-test everything
