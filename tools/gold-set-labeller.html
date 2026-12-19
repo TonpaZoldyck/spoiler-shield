@@ -155,7 +155,10 @@
   <!-- LABEL -->
   <section id="view-label" role="tabpanel" aria-labelledby="tab-label">
     <div class="grid">
-      <div class="panel" id="label-card" aria-live="polite"></div>
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div id="prelabel-bar"></div>
+        <div class="panel" id="label-card" aria-live="polite"></div>
+      </div>
       <aside class="side">
         <div class="panel" id="progress"></div>
         <div class="panel rules">
@@ -200,6 +203,7 @@
                 <option value="reddit">Reddit</option>
                 <option value="letterboxd">Letterboxd</option>
                 <option value="youtube">YouTube</option>
+                <option value="imdb">IMDb review</option>
                 <option value="other">Other</option>
               </select>
             </label>
@@ -271,6 +275,7 @@
     return ABBR.has(last) || /^[a-z]\.$/.test(last);
   }
   function splitSentences(text) {
+    text = text.replace(/(?<=[a-z][.!?])(?=[A-Z])/g, " ");
     const seg = new Intl.Segmenter("en", { granularity: "sentence" });
     const out = []; let carry = "";
     for (const { segment } of seg.segment(text)) {
@@ -334,7 +339,8 @@
   function nextItem() {
     if (state.revisit) return state.revisit;
     const open = allItems().filter(it => !myLabel(it.batch.id, it.idx));
-    return open.find(it => !state.prelabelling.has(it.batch.id)) || open[0] || null;
+    return open.find(it => claudeLabel(it.batch.id, it.idx) || isBlind(it.batch.id, it.idx))
+      || open.find(it => !state.prelabelling.has(it.batch.id)) || open[0] || null;
   }
   const CLAUDE = "claude";
   function labellerIds() {
@@ -395,7 +401,7 @@
 
   // ---------- Claude pre-labels ----------
   const RULES = [
-    "You are labelling sentences from online discussion of films and TV for a spoiler-detection test set.",
+    "You are labelling sentences from online discussion and reviews of films and TV for a spoiler-detection test set.",
     "For each sentence, answer: would someone who has started this title, but not finished it, learn a specific plot event they would rather discover themselves?",
     "Spoiler (1): deaths, survivals or serious injuries; hidden identities or allegiances revealed; twists, or that a twist happens at a given point; how it ends or who wins or loses; plot-significant relationship outcomes; strong hints that imply a specific event.",
     "Not a spoiler (0): opinions on quality, acting, music or visuals; the premise up to the end of the first episode or first act; cast, dates, filming facts; vague reactions without event information; questions that reveal nothing; meta comments about spoilers.",
@@ -441,6 +447,40 @@
       }
     } finally {
       state.prelabelling.delete(batch.id); render();
+    }
+  }
+  let bulk = null; // {done, total} while "Pre-label all" runs
+  async function prelabelAll() {
+    if (bulk || !state.sample) return;
+    const todo = state.batches.filter(needsPrelabel);
+    bulk = { done: 0, total: todo.length };
+    renderPrelabelBar();
+    const queue = [...todo];
+    const worker = async () => {
+      while (queue.length && state.sample) {
+        const b = queue.shift();
+        await prelabel(b);
+        bulk.done++;
+        renderPrelabelBar();
+      }
+    };
+    await Promise.all([worker(), worker()]); // two at a time keeps within rate limits
+    bulk = null;
+    render();
+  }
+  function renderPrelabelBar() {
+    const bar = $("prelabel-bar");
+    if (!bar) return;
+    bar.replaceChildren();
+    if (!state.db || !(state.me && state.me.id)) return;
+    const waiting = state.batches.filter(needsPrelabel).length;
+    if (bulk) {
+      bar.append(el("div", { class: "banner", role: "status" },
+        el("span", { class: "working", text: "Claude is pre-labelling: " + bulk.done + " of " + bulk.total + " threads done. You can start reviewing finished ones now." })));
+    } else if (waiting && state.sample) {
+      bar.append(el("div", { class: "banner" },
+        el("span", { text: waiting + (waiting === 1 ? " thread is" : " threads are") + " waiting for Claude's pre-labels. " }),
+        el("button", { class: "btn primary", type: "button", onclick: prelabelAll }, "Pre-label all")));
     }
   }
   function needsPrelabel(b) {
@@ -546,7 +586,7 @@
     }
   });
 
-  function siteName(s) { return ({ reddit: "Reddit", letterboxd: "Letterboxd", youtube: "YouTube" })[s] || "Other"; }
+  function siteName(s) { return ({ reddit: "Reddit", letterboxd: "Letterboxd", youtube: "YouTube", imdb: "IMDb review" })[s] || "Other"; }
 
   // ---------- Progress ----------
   const GOAL_MINE = 500, GOAL_BLIND = 125;
@@ -640,12 +680,12 @@
     const box = $("threads");
     box.replaceChildren();
     if (!state.batches.length) { box.append(el("p", { class: "muted", text: "No threads yet." })); return; }
-    const ids = [...new Set(state.batches.map(b => b.addedBy).filter(Boolean))];
+    const ids = [...new Set(state.batches.map(b => b.addedBy).filter(x => x && x !== "pipeline"))];
     const people = state.user && ids.length ? await state.user.profiles(ids) : {};
     const table = el("table", { class: "threads" }, el("thead", {}, el("tr", {}, el("th", { text: "Thread" }), el("th", { text: "Sentences" }), el("th", { text: "" }))));
     const tb = el("tbody");
     for (const b of [...state.batches].reverse()) {
-      const who = people[b.addedBy] ? (people[b.addedBy].name || "Someone") : "Someone";
+      const who = b.addedBy === "pipeline" ? "the gold-set builder" : people[b.addedBy] ? (people[b.addedBy].name || "Someone") : "Someone";
       const rm = el("button", { class: "btn ghost", type: "button", onclick: () => removeBatch(b) }, confirming.has(b.id) ? "Confirm remove" : "Remove");
       const pl = state.prelabelling.has(b.id)
         ? el("span", { class: "working", text: "Claude is labelling…" })
@@ -778,10 +818,11 @@
       const values = new Set(ls.map(x => x.l));
       const label = values.size === 1 ? ls[0].l : null;
       if (label === null) open++; else agreed++;
+      const s = (it.batch.sentences || [])[it.idx] || {};
       lines.push(JSON.stringify({
-        example_id: "gold:" + it.batch.id + ":" + it.idx, source: "gold",
-        title_id: "gold:" + slug(it.batch.title), title: it.batch.title,
-        sentence: it.text, context: it.context, label, review_id: "gold:" + it.batch.id,
+        example_id: s.id || "gold:" + it.batch.id + ":" + it.idx, source: "gold",
+        title_id: it.batch.titleId || "gold:" + slug(it.batch.title), title: it.batch.title,
+        sentence: it.text, context: it.context, label, review_id: s.reviewId || "gold:" + it.batch.id,
       }));
     }
     return { text: lines.join("\n") + (lines.length ? "\n" : ""), agreed, open, n: lines.length };
@@ -817,7 +858,7 @@
     if (text) s.append(el("div", { class: "banner" + (warn ? " warn" : ""), role: "status", text }));
   }
   function render() {
-    renderLabel(); renderProgress(); updateAddBtn();
+    renderPrelabelBar(); renderLabel(); renderProgress(); updateAddBtn();
     if (state.tab === "add") renderThreads();
     if (state.tab === "agree") renderAgreement();
   }

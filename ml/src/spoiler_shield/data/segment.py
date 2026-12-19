@@ -30,7 +30,13 @@ def _ends_with_abbreviation(piece: str) -> bool:
     return last in ABBREVIATIONS or re.fullmatch(r"[a-z]\.", last) is not None
 
 
+# "hit.Baby" -> "hit. Baby": reviews often drop the space after a full stop.
+# Only after a lowercase letter, so abbreviations like "U.S.A" stay intact.
+_MISSING_SPACE = re.compile(r"(?<=[a-z][.!?])(?=[A-Z])")
+
+
 def split_sentences(text: str) -> list[str]:
+    text = _MISSING_SPACE.sub(" ", text)
     pieces = [p for p in _BOUNDARY.split(text) if p.strip()]
     out: list[str] = []
     carry = ""

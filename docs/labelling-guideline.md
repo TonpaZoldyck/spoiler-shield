@@ -42,7 +42,20 @@ For each sentence, you see the **title** and the **previous sentence**, exactly 
 4. **Sarcasm and jokes count** if a reader would still learn the event from them.
 5. **Other titles.** If the sentence spoils a different work than the one given, label 1 and tick `unsure`.
 
-## Collecting sentences
+## Where v1's gold set comes from
+
+Reddit, Letterboxd and YouTube are not reachable from the build environment yet, so
+v1's gold set is drawn from **IMDb reviews of 25 films in the held-out test split**,
+which the model never trains on. `spoiler-shield gold-candidates` samples 20
+sentences per film: 14 from reviews their authors flagged as containing spoilers and
+6 from unflagged reviews, with at most 2 sentences per review. The stratum of every
+sentence is recorded in `docs/gold/imdb-gold-manifest.jsonl`, so metrics can be
+reweighted to the natural spoiler rate.
+
+This tests the model on **reviews**, not comments. Real-comment threads can be added
+later through the labelling page without changing anything else.
+
+## Collecting sentences from comment threads
 
 - Use public threads only, and never collect usernames.
 - Store the sentence, the previous sentence, the title and a link to the thread. The published dataset will hold labels and links, not raw text.

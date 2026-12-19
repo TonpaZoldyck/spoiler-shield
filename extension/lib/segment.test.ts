@@ -27,6 +27,13 @@ describe('splitSentences', () => {
     expect(splitSentences('I watched it with Dr.')).toEqual(['I watched it with Dr.']);
   });
 
+  it('restores a missing space after a full stop', () => {
+    expect(splitSentences("It was '87's big hit.Baby Mary has grown up now.")).toEqual([
+      "It was '87's big hit.",
+      'Baby Mary has grown up now.',
+    ]);
+  });
+
   it('returns nothing for blank text', () => {
     expect(splitSentences('   \n  ')).toEqual([]);
   });

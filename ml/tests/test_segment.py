@@ -36,3 +36,14 @@ def test_closing_quotes_stay_with_their_sentence():
         'She said "run!"',
         "Then it cut to black.",
     ]
+
+
+def test_restores_missing_space_after_full_stop():
+    assert split_sentences("It was '87's big hit.Baby Mary has grown up now.") == [
+        "It was '87's big hit.",
+        "Baby Mary has grown up now.",
+    ]
+    assert split_sentences("Filmed in the U.S.A. Great work.") == [
+        "Filmed in the U.S.A.",
+        "Great work.",
+    ]

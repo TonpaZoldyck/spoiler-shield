@@ -39,6 +39,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     prep.add_argument("--out", type=Path, default=Path("../data/processed/examples.jsonl"))
 
+    gold = sub.add_parser("gold-candidates", help="Sample gold-set sentences from held-out films.")
+    gold.add_argument("--imdb", type=Path, default=Path("../data/raw/IMDB_reviews.json"))
+    gold.add_argument("--films", type=int, default=25)
+    gold.add_argument("--batches-dir", type=Path, default=Path("../data/gold/batches"))
+    gold.add_argument(
+        "--manifest", type=Path, default=Path("../docs/gold/imdb-gold-manifest.jsonl")
+    )
+
     base = sub.add_parser("baselines", help="Fit the baselines and write an evaluation report.")
     base.add_argument("--data", type=Path, default=Path("../data/processed/examples.jsonl"))
     base.add_argument("--out", type=Path, default=Path("../docs/results/phase1-baselines.md"))
@@ -139,6 +147,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "prepare":
         return _prepare(args)
+    if args.command == "gold-candidates":
+        from spoiler_shield.data.gold import build_gold_candidates, write_gold_outputs
+
+        films = build_gold_candidates(args.imdb, n_films=args.films)
+        n_films, n = write_gold_outputs(films, args.batches_dir, args.manifest)
+        print(f"wrote {n} candidate sentences from {n_films} held-out films")
+        return 0
     if args.command == "baselines":
         return _baselines(args)
     return 1  # pragma: no cover - argparse enforces a known command

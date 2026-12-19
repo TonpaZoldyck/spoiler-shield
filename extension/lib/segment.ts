@@ -22,7 +22,12 @@ function endsWithAbbreviation(piece: string): boolean {
   return /^[a-z]\.$/.test(lastWord);
 }
 
+// "hit.Baby" -> "hit. Baby": people often drop the space after a full stop.
+// Only after a lowercase letter, so abbreviations like "U.S.A" stay intact.
+const MISSING_SPACE = /(?<=[a-z][.!?])(?=[A-Z])/g;
+
 export function splitSentences(text: string, locale = 'en'): string[] {
+  text = text.replace(MISSING_SPACE, ' ');
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
   const merged: string[] = [];
   let carry = '';

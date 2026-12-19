@@ -26,6 +26,7 @@ from typing import IO, Any
 from spoiler_shield.data.cleaning import clean_sentence, is_usable
 from spoiler_shield.data.schema import Example
 from spoiler_shield.data.segment import split_sentences
+from spoiler_shield.data.titles import load_imdb_titles, normalise_imdb_id
 
 
 def _open_text(path: str | Path) -> IO[str]:
@@ -92,10 +93,13 @@ def goodreads_examples(
 
 
 def imdb_examples(path: str | Path, titles: dict[str, str] | None = None) -> Iterator[Example]:
-    """Examples from ``IMDB_reviews.json``: labelled 0 or left unlabelled."""
-    titles = titles or {}
+    """Examples from ``IMDB_reviews.json``: labelled 0 or left unlabelled.
+
+    Titles default to the committed Wikidata lookup in ``imdb_titles.json``.
+    """
+    titles = load_imdb_titles() if titles is None else titles
     for n, review in enumerate(_json_lines(path)):
-        movie_id = str(review["movie_id"])
+        movie_id = normalise_imdb_id(str(review["movie_id"]))
         review_id = f"{movie_id}:{review.get('user_id', 'anon')}:{n}"
         flagged = bool(review["is_spoiler"])
         previous = ""
